@@ -14,6 +14,19 @@ import { toFunctionToolName } from './utils/tools';
 import { getSchemaAndParserFromInputType } from './utils/tools';
 import { addErrorToCurrentSpan } from './tracing/context';
 import logger from './logger';
+import { isAbortError } from './utils/abortSignals';
+import { isAsyncStandardSchemaValidationError } from './utils/standardSchema';
+
+// Direct invocations retain their released parse error. Runner can propagate a fatal
+// validator failure without attaching its potentially sensitive cause to that error.
+const fatalHandoffInputErrors = new WeakMap<ModelBehaviorError, unknown>();
+
+/** @internal */
+export function getFatalHandoffInputError(error: unknown): unknown {
+  return error instanceof ModelBehaviorError
+    ? fatalHandoffInputErrors.get(error)
+    : undefined;
+}
 
 /**
  * Data passed to the handoff function.
@@ -91,6 +104,80 @@ function defaultHandoffToolDescription<
  * @template TContext The context of the handoff
  * @template TOutput The output type of the handoff
  */
+type HandoffEnabledPredicate<TContext = UnknownContext> = (args: {
+  runContext: RunContext<TContext>;
+  agent: Agent<any, any>;
+}) => boolean | Promise<boolean>;
+
+type HandoffEnabledOption<TContext> =
+  boolean | HandoffEnabledPredicate<TContext>;
+
+export type HandoffEnabledFunction<TContext = UnknownContext> = (args: {
+  runContext: RunContext<TContext>;
+  agent: Agent<any, any>;
+}) => Promise<boolean>;
+
+type HandoffErrorFunction<TContext> = (
+  context: RunContext<TContext>,
+  error: unknown,
+) => string | Promise<string>;
+
+export type HandoffCloneOptions<
+  TContext = UnknownContext,
+  TOutput extends AgentOutputType = TextOutput,
+> = {
+  /**
+   * The agent that the cloned handoff should target.
+   */
+  agent?: Agent<TContext, TOutput>;
+
+  /**
+   * The callback that should run when the cloned handoff is invoked.
+   */
+  onInvokeHandoff?: (
+    context: RunContext<TContext>,
+    args: string,
+  ) => Promise<Agent<TContext, TOutput>> | Agent<TContext, TOutput>;
+
+  /**
+   * The model-facing name of the target agent.
+   */
+  agentName?: string;
+
+  /**
+   * The name of the tool that represents the cloned handoff.
+   */
+  toolName?: string;
+
+  /**
+   * The description of the tool that represents the cloned handoff.
+   */
+  toolDescription?: string;
+
+  /**
+   * The JSON schema for the cloned handoff input.
+   */
+  inputJsonSchema?: JsonObjectSchema<any>;
+
+  /**
+   * Whether the cloned handoff input schema is strict.
+   */
+  strictJsonSchema?: boolean;
+
+  /**
+   * A function that filters the inputs that are passed to the cloned handoff's agent.
+   */
+  inputFilter?: HandoffInputFilter;
+
+  /** See {@link Handoff.errorFunction}. */
+  errorFunction?: HandoffErrorFunction<TContext>;
+
+  /**
+   * Determines whether the cloned handoff should be available for the current run.
+   */
+  isEnabled?: HandoffEnabledFunction<TContext>;
+};
+
 export class Handoff<
   TContext = UnknownContext,
   TOutput extends AgentOutputType = TextOutput,
@@ -143,13 +230,24 @@ export class Handoff<
    * sees the entire conversation history. In some cases, you may want to filter inputs e.g. to
    * remove older inputs, or remove tools from existing inputs.
    *
-   * The function will receive the entire conversation hisstory so far, including the input item
+   * The function will receive the entire conversation history so far, including the input item
    * that triggered the handoff and a tool call output item representing the handoff tool's output.
    *
    * You are free to modify the input history or new items as you see fit. The next agent that runs
-   * will receive `handoffInputData.allItems
+   * will receive `handoffInputData.allItems`.
+   * Filtered handoffs cannot use `conversationId` or `previousResponseId`, including no-op filters.
+   * Use client-managed history or a Session without either continuation option instead.
    */
   public inputFilter?: HandoffInputFilter;
+
+  /**
+   * Lets Runner continue on the source agent after a failed invocation. Return only
+   * application-approved feedback for the model, or throw to propagate the failure.
+   * Omitting this callback propagates invocation errors. Cancellation, transfer hooks,
+   * input filters and Realtime handoffs retain their existing behavior. Recovery
+   * preserves any external effects already performed by the invocation.
+   */
+  public errorFunction?: HandoffErrorFunction<TContext>;
 
   /**
    * The agent that is being handed off to.
@@ -168,6 +266,43 @@ export class Handoff<
       strict: this.strictJsonSchema,
     };
   }
+
+  /**
+   * Makes a copy of this handoff, with the given fields changed.
+   *
+   * Tool name and description default to the original handoff's values so adapters can replace
+   * the runtime target without changing the model-facing tool contract.
+   */
+  clone(
+    overrides: HandoffCloneOptions<TContext, TOutput> = {},
+  ): Handoff<TContext, TOutput> {
+    const agent = overrides.agent ?? this.agent;
+    const onInvokeHandoff =
+      overrides.onInvokeHandoff ??
+      (overrides.agent
+        ? async (context: RunContext<TContext>, args: string) => {
+            await this.onInvokeHandoff(context, args);
+            return agent;
+          }
+        : this.onInvokeHandoff);
+    const cloned = new Handoff(agent, onInvokeHandoff);
+
+    cloned.agentName =
+      overrides.agentName ??
+      (overrides.agent ? overrides.agent.name : this.agentName);
+    cloned.toolName = overrides.toolName ?? this.toolName;
+    cloned.toolDescription = overrides.toolDescription ?? this.toolDescription;
+    cloned.inputJsonSchema = overrides.inputJsonSchema ?? this.inputJsonSchema;
+    cloned.strictJsonSchema =
+      overrides.strictJsonSchema ?? this.strictJsonSchema;
+    cloned.inputFilter = overrides.inputFilter ?? this.inputFilter;
+    cloned.errorFunction = overrides.errorFunction ?? this.errorFunction;
+    cloned.isEnabled = overrides.isEnabled ?? this.isEnabled;
+
+    return cloned;
+  }
+
+  public isEnabled: HandoffEnabledFunction<TContext> = async () => true;
 
   constructor(
     agent: Agent<TContext, TOutput>,
@@ -195,7 +330,10 @@ export type OnHandoffCallback<TInputType extends ToolInputParameters> = (
 /**
  * Configuration for a handoff.
  */
-export type HandoffConfig<TInputType extends ToolInputParameters> = {
+export type HandoffConfig<
+  TInputType extends ToolInputParameters,
+  TContext = UnknownContext,
+> = {
   /**
    * Optional override for the name of the tool that represents the handoff.
    */
@@ -212,15 +350,24 @@ export type HandoffConfig<TInputType extends ToolInputParameters> = {
   onHandoff?: OnHandoffCallback<TInputType>;
 
   /**
-   * The type of the input to the handoff. If provided as a Zod schema, the input will be validated
-   * against this type. Only relevant if you pass a function that takes an input
+   * The type of the input to the handoff. If provided as a validation schema, the input will be
+   * validated against this type. Only relevant if you pass a function that takes an input.
    */
   inputType?: TInputType;
 
   /**
    * A function that filters the inputs that are passed to the next agent.
+   * Cannot be combined with `conversationId` or `previousResponseId`; see `Handoff.inputFilter`.
    */
   inputFilter?: HandoffInputFilter;
+
+  /** See {@link Handoff.errorFunction}. */
+  errorFunction?: HandoffErrorFunction<TContext>;
+
+  /**
+   * Determines whether the handoff should be available to the model for the current run.
+   */
+  isEnabled?: HandoffEnabledOption<TContext>;
 };
 
 /**
@@ -236,16 +383,18 @@ export function handoff<
   TContext = UnknownContext,
   TOutput extends AgentOutputType = TextOutput,
   TInputType extends ToolInputParameters = ToolInputParameters,
->(agent: Agent<TContext, TOutput>, config: HandoffConfig<TInputType> = {}) {
-  let parser: ((input: string) => Promise<any>) | undefined = undefined;
+>(
+  agent: Agent<TContext, TOutput>,
+  config: HandoffConfig<TInputType, TContext> = {},
+) {
+  let parser: ((input: string) => any | Promise<any>) | undefined = undefined;
 
-  const hasOnHandoff = !!config.onHandoff;
-  const hasInputType = !!config.inputType;
-  const hasBothOrNeitherHandoffAndInputType = hasOnHandoff === hasInputType;
+  const inputType = config.inputType;
+  const hasInputType = inputType != null;
 
-  if (!hasBothOrNeitherHandoffAndInputType) {
+  if (hasInputType && config.onHandoff == null) {
     throw new UserError(
-      'You must provide either both `onHandoff` and `inputType` or neither.',
+      'You must provide `onHandoff` when `inputType` is provided.',
     );
   }
 
@@ -265,12 +414,9 @@ export function handoff<
           'Handoff function expected non empty input',
         );
       }
+      let parsed: any;
       try {
-        // verify that it's valid input but we don't care about the result
-        const parsed = await parser(inputJsonString);
-        if (config.onHandoff) {
-          await config.onHandoff(context, parsed);
-        }
+        parsed = await parser(inputJsonString);
       } catch (error) {
         addErrorToCurrentSpan({
           message: `Invalid JSON provided`,
@@ -281,7 +427,17 @@ export function handoff<
             `Invalid JSON when parsing: ${inputJsonString}. Error: ${error}`,
           );
         }
-        throw new ModelBehaviorError('Invalid JSON provided');
+        const invalidInput = new ModelBehaviorError('Invalid JSON provided');
+        if (
+          isAbortError(error) ||
+          isAsyncStandardSchemaValidationError(error)
+        ) {
+          fatalHandoffInputErrors.set(invalidInput, error);
+        }
+        throw invalidInput;
+      }
+      if (config.onHandoff) {
+        await config.onHandoff(context, parsed);
       }
     } else {
       await config.onHandoff?.(context);
@@ -292,10 +448,23 @@ export function handoff<
 
   const handoff = new Handoff(agent, onInvokeHandoff);
 
-  if (config.inputType) {
+  handoff.errorFunction = config.errorFunction;
+
+  if (typeof config.isEnabled === 'function') {
+    const predicate = config.isEnabled as HandoffEnabledPredicate<TContext>;
+    handoff.isEnabled = async ({ runContext, agent }) => {
+      const result = await predicate({ runContext, agent });
+      return Boolean(result);
+    };
+  } else if (typeof config.isEnabled === 'boolean') {
+    handoff.isEnabled = async () => config.isEnabled as boolean;
+  }
+
+  if (hasInputType) {
     const result = getSchemaAndParserFromInputType(
-      config.inputType,
+      inputType,
       handoff.toolName,
+      { strict: true },
     );
     handoff.inputJsonSchema = result.schema;
     handoff.strictJsonSchema = true;
@@ -310,7 +479,7 @@ export function handoff<
     handoff.toolDescription = config.toolDescriptionOverride;
   }
 
-  if (config.inputFilter) {
+  if (config.inputFilter != null) {
     handoff.inputFilter = config.inputFilter;
   }
 

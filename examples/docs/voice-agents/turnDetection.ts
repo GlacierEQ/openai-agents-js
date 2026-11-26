@@ -2,13 +2,17 @@ import { RealtimeSession } from '@openai/agents/realtime';
 import { agent } from './agent';
 
 const session = new RealtimeSession(agent, {
-  model: 'gpt-4o-realtime-preview-2025-06-03',
+  model: 'gpt-realtime-2.1',
   config: {
-    turnDetection: {
-      type: 'semantic_vad',
-      eagerness: 'medium',
-      createResponse: true,
-      interruptResponse: true,
+    audio: {
+      input: {
+        turnDetection: {
+          type: 'semantic_vad',
+          eagerness: 'medium',
+          createResponse: true,
+          interruptResponse: true,
+        },
+      },
     },
   },
 });

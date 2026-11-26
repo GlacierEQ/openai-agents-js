@@ -1,17 +1,71 @@
 ---
 title: クイックスタート
 description: Create your first AI Agent from scratch
+canonicalHeadingIds:
+  - depth: 2
+    id: 'project-setup'
+    aliases:
+      - 'プロジェクトのセットアップ'
+  - depth: 2
+    id: 'create-your-first-agent'
+    aliases:
+      - 'はじめてのエージェントの作成'
+  - depth: 2
+    id: 'run-your-first-agent'
+    aliases:
+      - 'はじめてのエージェントの実行'
+  - depth: 2
+    id: 'give-your-agent-tools'
+    aliases:
+      - 'エージェントへのツールの追加'
+  - depth: 2
+    id: 'add-a-few-more-agents'
+    aliases:
+      - 'エージェントの追加'
+  - depth: 2
+    id: 'define-your-handoffs'
+    aliases:
+      - 'ハンドオフの定義'
+  - depth: 2
+    id: 'run-the-agent-orchestration'
+    aliases:
+      - 'エージェントオーケストレーションの実行'
+  - depth: 2
+    id: 'putting-it-all-together'
+    aliases:
+      - '全体の統合'
+      - 'すべてを組み合わせたコード例'
+  - depth: 2
+    id: 'view-your-traces'
+    aliases:
+      - 'トレースの確認'
+  - depth: 2
+    id: 'next-steps'
+    aliases:
+      - '次のステップ'
 ---
 
-import { Steps } from '@astrojs/starlight/components';
-import { Code } from '@astrojs/starlight/components';
+import { Aside, Code, Steps } from '@astrojs/starlight/components';
 import quickstartExample from '../../../../../../examples/docs/quickstart/index.ts?raw';
+import createAgentExample from '../../../../../../examples/docs/quickstart/createAgent.ts?raw';
+import runAgentExample from '../../../../../../examples/docs/quickstart/runAgent.ts?raw';
+import agentWithToolsExample from '../../../../../../examples/docs/quickstart/agentWithTools.ts?raw';
+import additionalAgentsExample from '../../../../../../examples/docs/quickstart/additionalAgents.ts?raw';
+import defineHandoffsExample from '../../../../../../examples/docs/quickstart/defineHandoffs.ts?raw';
+import runOrchestrationExample from '../../../../../../examples/docs/quickstart/runOrchestration.ts?raw';
+
+<Aside type="note" title="サンドボックスエージェントをお探しですか？">
+  このクイックスタートでは、アプリのプロセス内で動作するテキストエージェントを構築します。
+  分離されたファイルシステムのワークスペース、シェルコマンド、サンドボックスの
+  セッション状態を備えたエージェントが必要な場合は、サンドボックスエージェントの
+  [クイックスタート](/openai-agents-js/ja/guides/sandbox-agents)から始めてください。
+</Aside>
 
 ## プロジェクトのセットアップ
 
 <Steps>
 
-1. プロジェクトを作成して npm を初期化します。これは最初の一度だけで大丈夫です。
+1. プロジェクトを作成し、npm を初期化します。この操作は一度だけ行えば十分です。
 
    ```bash
    mkdir my_project
@@ -19,150 +73,88 @@ import quickstartExample from '../../../../../../examples/docs/quickstart/index.
    npm init -y
    ```
 
-2. Agents SDK をインストールします。
+2. Agents SDK と Zod をインストールします。SDK はツールのスキーマと structured outputs に Zod v4 を使用します。
 
    ```bash
-   npm install @openai/agents 'zod@<=3.25.67'
+   npm install @openai/agents zod
    ```
 
-3. OpenAI API キーを設定します。まだお持ちでない場合は、[こちらの手順](https://platform.openai.com/docs/quickstart#create-and-export-an-api-key) に従って OpenAI API キーを作成してください。
+3. OpenAI API キーを設定します。まだお持ちでない場合は、[こちらの手順](https://platform.openai.com/docs/quickstart#create-and-export-an-api-key)に従って OpenAI API キーを作成してください。
 
    ```bash
    export OPENAI_API_KEY=sk-...
    ```
 
-   あるいは、`setDefaultOpenAIKey('<api key>')` を呼び出してプログラム上でキーを設定し、トレーシング用には `setTracingExportApiKey('<api key>')` を使用できます。詳細は [SDK の設定](/openai-agents-js/ja/guides/config) をご覧ください。
+   または、`setDefaultOpenAIKey('<api key>')` を呼び出してプログラムでキーを設定し、トレーシングには `setTracingExportApiKey('<api key>')` を使用することもできます。詳しくは、[SDK の設定](/openai-agents-js/ja/guides/config)をご覧ください。
 
 </Steps>
 
-## はじめてのエージェントを作成する
+## はじめてのエージェントの作成
 
 エージェントは instructions と名前で定義します。
 
-```typescript
-import { Agent } from '@openai/agents';
+<Code lang="typescript" code={createAgentExample} title="エージェントの作成" />
 
-const agent = new Agent({
-  name: 'History Tutor',
-  instructions:
-    'You provide assistance with historical queries. Explain important events and context clearly.',
-});
-```
+## はじめてのエージェントの実行
 
-## はじめてのエージェントを実行する
+`run` メソッドを使用してエージェントを実行できます。実行を開始するエージェントと、渡したい入力の両方を指定すると、実行が開始されます。
 
-`run` メソッドを使ってエージェントを実行できます。実行を開始するには、開始したいエージェントと渡したい入力の両方を渡します。
+最終出力と、その実行中に行われたアクションを含む実行結果が返されます。
 
-これにより、その実行中に行われた最終出力とすべてのアクションを含む result が返されます。
+<Code lang="typescript" code={runAgentExample} title="エージェントの実行" />
 
-```typescript
-import { Agent, run } from '@openai/agents';
+2 ターン目では、`result.history` を `run()` に再度渡すか、[セッション](/openai-agents-js/ja/guides/sessions)を関連付けるか、`conversationId` / `previousResponseId` を使用して OpenAI のサーバーで管理される状態を再利用できます。[エージェントの実行](/openai-agents-js/ja/guides/running-agents)ガイドでは、これらの方法を比較しています。
 
-const agent = new Agent({
-  name: 'History Tutor',
-  instructions:
-    'You provide assistance with historical queries. Explain important events and context clearly.',
-});
+## エージェントへのツールの追加
 
-const result = await run(agent, 'When did sharks first appear?');
+エージェントにツールを与えると、情報の検索やアクションの実行に使用できます。
 
-console.log(result.finalOutput);
-```
+<Code lang="typescript" code={agentWithToolsExample} title="ツールの追加" />
 
-## エージェントにツールを持たせる
+## エージェントの追加
 
-エージェントにツールを与えて、情報を検索したりアクションを実行したりさせることができます。
+専門エージェントを追加で定義すると、問題をより小さな部分に分割し、各専門エージェントを 1 つのタスクに集中させ、問題に応じて異なるモデルを使用できます。
 
-```typescript
-import { Agent, tool } from '@openai/agents';
+<Code
+  lang="typescript"
+  code={additionalAgentsExample}
+  title="専門エージェントの作成"
+/>
 
-const historyFunFact = tool({
-  // The name of the tool will be used by the agent to tell what tool to use.
-  name: 'history_fun_fact',
-  // The description is used to describe **when** to use the tool by telling it **what** it does.
-  description: 'Give a fun fact about a historical event',
-  // This tool takes no parameters, so we provide an empty Zod Object.
-  parameters: z.object({}),
-  execute: async () => {
-    // The output will be returned back to the Agent to use
-    return 'Sharks are older than trees.';
-  },
-});
+## ハンドオフの定義
 
-const agent = new Agent({
-  name: 'History Tutor',
-  instructions:
-    'You provide assistance with historical queries. Explain important events and context clearly.',
-  // Adding the tool to the agent
-  tools: [historyFunFact],
-});
-```
+複数のエージェントをオーケストレーションするには、エージェントの `handoffs` を定義します。実行中にハンドオフが選択されると、ランナーは対象のエージェントに会話を自動的に引き継ぎます。
 
-## さらにエージェントを追加する
+<Code lang="typescript" code={defineHandoffsExample} title="ハンドオフの定義" />
 
-追加のエージェントを同様に定義して、問題をより小さな部分に分割し、タスクに集中させることができます。また、エージェントごとにモデルを定義することで、異なる問題に異なるモデルを使用できます。
+実行後、実行結果の `lastAgent` プロパティを確認すると、どのエージェントが最終応答を生成したかがわかります。
 
-```typescript
-const historyTutorAgent = new Agent({
-  name: 'History Tutor',
-  instructions:
-    'You provide assistance with historical queries. Explain important events and context clearly.',
-});
+## エージェントオーケストレーションの実行
 
-const mathTutorAgent = new Agent({
-  name: 'Math Tutor',
-  instructions:
-    'You provide help with math problems. Explain your reasoning at each step and include examples',
-});
-```
+ランナーは、個々のエージェントの実行、すべてのハンドオフ、すべてのツール呼び出しを処理します。
 
-## ハンドオフを定義する
+<Code
+  lang="typescript"
+  code={runOrchestrationExample}
+  title="エージェントオーケストレーションの実行"
+/>
 
-複数のエージェント間でオーケストレーションを行うために、エージェントに `handoffs` を定義できます。これにより、実行中に会話が自動的に次のエージェントへ引き継がれます。
+## すべてを組み合わせたコード例
 
-```typescript
-// Using the Agent.create method to ensures type safety for the final output
-const triageAgent = Agent.create({
-  name: 'Triage Agent',
-  instructions:
-    "You determine which agent to use based on the user's homework question",
-  handoffs: [historyTutorAgent, mathTutorAgent],
-});
-```
-
-実行後、`finalAgent` プロパティを見ることで、最終的な応答を生成したエージェントを確認できます。
-
-## エージェントオーケストレーションを実行する
-
-Runner は個々のエージェントの実行、ハンドオフの可能性、ツールの実行を管理します。
-
-```typescript
-import { run } from '@openai/agents';
-
-async function main() {
-  const result = await run(triageAgent, 'What is the capital of France?');
-  console.log(result.finalOutput);
-}
-
-main().catch((err) => console.error(err));
-```
-
-## すべてをまとめる
-
-これまでの内容を 1 つの例にまとめましょう。`index.js` に配置して実行してください。
+これまでの内容を 1 つの完全なコード例にまとめましょう。これを `index.js` ファイルに記述して実行してください。アプリがすでに TypeScript 用に設定されている場合は、代わりに `index.ts` を使用できます。
 
 <Code lang="typescript" code={quickstartExample} title="クイックスタート" />
 
-## トレースを確認する
+## トレースの確認
 
-Agents SDK はトレースを自動的に生成します。これにより、エージェントがどのように動作したか、どのツールを呼び出したか、どのエージェントへハンドオフしたかを確認できます。
+Agents SDK はトレースを自動的に生成します。これらのトレースを使用すると、エージェントがどのように動作しているか、どのツールを呼び出したか、どのエージェントがハンドオフを受け取ったかを確認できます。
 
-エージェント実行中に何が起こったかを確認するには、[OpenAI ダッシュボードの Trace ビューア](https://platform.openai.com/traces) に移動してください。
+エージェントの実行中に何が起きたかを確認するには、[OpenAI ダッシュボードのトレースビューアー](https://platform.openai.com/traces)にアクセスしてください。
 
 ## 次のステップ
 
-より複雑なエージェントフローの構築方法を学びましょう:
+より複雑なエージェントのフローを構築する方法を学びましょう：
 
-- [エージェント](/openai-agents-js/ja/guides/agents) の設定方法を学ぶ
-- [エージェントの実行](/openai-agents-js/ja/guides/running-agents) について学ぶ
-- [ツール](/openai-agents-js/ja/guides/tools)、[ガードレール](/openai-agents-js/ja/guides/guardrails)、[モデル](/openai-agents-js/ja/guides/models) について学ぶ
+- [エージェント](/openai-agents-js/ja/guides/agents)の設定について学びます。
+- [エージェントの実行](/openai-agents-js/ja/guides/running-agents)と[セッション](/openai-agents-js/ja/guides/sessions)について学びます。
+- [ツール](/openai-agents-js/ja/guides/tools)、[ガードレール](/openai-agents-js/ja/guides/guardrails)、[モデル](/openai-agents-js/ja/guides/models)について学びます。

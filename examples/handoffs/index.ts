@@ -2,9 +2,10 @@ import {
   Agent,
   run,
   tool,
-  HandoffInputData,
+  type HandoffInputData,
   handoff,
   withTrace,
+  isGpt5Default,
 } from '@openai/agents';
 import { removeAllTools } from '@openai/agents-core/extensions';
 import { z } from 'zod';
@@ -23,6 +24,12 @@ const randomNumberTool = tool({
 
 // Message filter for handoff (removes tool messages and first two history items)
 function spanishHandoffMessageFilter(handoffMessageData: HandoffInputData) {
+  if (isGpt5Default()) {
+    console.log(
+      'GPT-5 models do not work if you remove the tool call results, so this filter does nothing.',
+    );
+    return handoffMessageData;
+  }
   // Remove all tool-related messages
   return removeAllTools(handoffMessageData);
 }
@@ -49,7 +56,7 @@ const secondAgent = new Agent({
 });
 
 async function main() {
-  withTrace('Handoffs example', async () => {
+  await withTrace('Handoffs example', async () => {
     // 1. Send a regular message to the first agent
     console.log('Step 1: Send a regular message to the first agent');
     let result = await run(firstAgent, 'Hi, my name is Sora.');
@@ -96,9 +103,7 @@ async function main() {
   });
 }
 
-if (require.main === module) {
-  main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
-}
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

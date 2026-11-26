@@ -3,9 +3,18 @@ import { stdin, stdout } from 'node:process';
 import { Agent, run, hostedMcpTool, RunToolApprovalItem } from '@openai/agents';
 
 async function promptApproval(item: RunToolApprovalItem): Promise<boolean> {
+  if (
+    process.env.AUTO_APPROVE_MCP === '1' ||
+    process.env.AUTO_APPROVE_HITL === '1'
+  ) {
+    console.log(
+      `[auto-approve] Approving tool ${item.name} with ${item.arguments ?? '{}'}`,
+    );
+    return true;
+  }
   const rl = readline.createInterface({ input: stdin, output: stdout });
-  const name = item.rawItem.name;
-  const params = JSON.parse(item.rawItem.providerData?.arguments || '{}');
+  const name = item.name;
+  const params = JSON.parse(item.arguments ?? '{}');
   const answer = await rl.question(
     `Approve running tool (mcp: ${name}, params: ${JSON.stringify(params)})? (y/n) `,
   );
@@ -16,20 +25,17 @@ async function promptApproval(item: RunToolApprovalItem): Promise<boolean> {
 async function main(verbose: boolean, stream: boolean): Promise<void> {
   // 'always' | 'never' | { never, always }
   const requireApproval = {
-    never: {
-      toolNames: ['fetch_codex_documentation', 'fetch_generic_url_content'],
-    },
-    always: {
-      toolNames: ['search_codex_code'],
-    },
+    never: { toolNames: ['read_wiki_structure', 'read_wiki_contents'] },
+    always: { toolNames: ['ask_question'] },
   };
   const agent = new Agent({
     name: 'MCP Assistant',
-    instructions: 'You must always use the MCP tools to answer questions.',
+    instructions:
+      'You must always use the MCP tools to answer repository questions.',
     tools: [
       hostedMcpTool({
-        serverLabel: 'gitmcp',
-        serverUrl: 'https://gitmcp.io/openai/codex',
+        serverLabel: 'deepwiki',
+        serverUrl: 'https://mcp.deepwiki.com/mcp',
         requireApproval,
         onApproval: async (_context, item) => {
           // Human in the loop here
@@ -40,7 +46,8 @@ async function main(verbose: boolean, stream: boolean): Promise<void> {
     ],
   });
 
-  const input = 'Which language is this repo written in?';
+  const input =
+    'For the repository openai/codex, tell me the primary programming language.';
 
   if (stream) {
     // Streaming

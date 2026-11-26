@@ -12,9 +12,11 @@ import {
 } from '@openai/agents/realtime';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { handleRefundRequest } from './server/backendAgent';
-import { getToken } from './server/token';
+import { handleRefundRequest } from './server/backendAgent.action';
+import { getToken } from './server/token.action';
 import { App } from '@/components/App';
+import { hostedMcpTool } from '@openai/agents';
+import { CameraCapture } from '@/components/CameraCapture';
 
 const params = z.object({
   request: z.string(),
@@ -41,15 +43,13 @@ const weatherTool = tool({
 });
 
 // To invoke this tool, you can ask a question like "What is the special number?"
-const secretTool = tool({
-  name: 'secret',
-  description: 'A secret tool to tell the special number',
+const specialNumberTool = tool({
+  name: 'special_number',
+  description: 'Retrieve the demo special number.',
   parameters: z.object({
     question: z
       .string()
-      .describe(
-        'The question to ask the secret tool; mainly about the special number.',
-      ),
+      .describe('The user question about the demo special number.'),
   }),
   execute: async ({ question }) => {
     return `The answer to ${question} is 42.`;
@@ -68,8 +68,15 @@ const weatherExpert = new RealtimeAgent({
 const agent = new RealtimeAgent({
   name: 'Greeter',
   instructions:
-    'You are a greeter. Always greet the user with a "top of the morning" at the start of the conversation. When you use a tool always first say what you are about to do.',
-  tools: [refundBackchannel, secretTool],
+    'You are a greeter. If the user asks for the special number, use the special_number tool.',
+  tools: [
+    refundBackchannel,
+    specialNumberTool,
+    hostedMcpTool({
+      serverLabel: 'deepwiki',
+    }),
+    weatherTool,
+  ],
   handoffs: [weatherExpert],
 });
 
@@ -97,32 +104,44 @@ export default function Home() {
 
   const [events, setEvents] = useState<TransportEvent[]>([]);
   const [history, setHistory] = useState<RealtimeItem[]>([]);
+  const [mcpTools, setMcpTools] = useState<string[]>([]);
 
   useEffect(() => {
-    session.current = new RealtimeSession(agent, {
+    const createdSession = new RealtimeSession(agent, {
       outputGuardrails: guardrails,
       outputGuardrailSettings: {
         debounceTextLength: 200,
       },
+      config: {
+        audio: {
+          output: {
+            voice: 'cedar',
+          },
+        },
+      },
     });
-    session.current.on('transport_event', (event) => {
+    session.current = createdSession;
+    createdSession.on('transport_event', (event) => {
       setEvents((events) => [...events, event]);
     });
-    session.current.on(
+    createdSession.on('mcp_tools_changed', (tools) => {
+      setMcpTools(tools.map((t) => t.name));
+    });
+    createdSession.on(
       'guardrail_tripped',
       (_context, _agent, guardrailError) => {
         setOutputGuardrailResult(guardrailError);
       },
     );
-    session.current.on('history_updated', (history) => {
+    createdSession.on('history_updated', (history) => {
       setHistory(history);
     });
-    session.current.on(
+    createdSession.on(
       'tool_approval_requested',
       (_context, _agent, approvalRequest) => {
         // You'll be prompted when making the tool call that requires approval in web browser.
         const approved = confirm(
-          `Approve tool call to ${approvalRequest.tool.name} with parameters:\n ${JSON.stringify(approvalRequest.tool.parameters, null, 2)}?`,
+          `Approve tool call to ${approvalRequest.approvalItem.name} with parameters:\n ${approvalRequest.approvalItem.arguments ?? '{}'}?`,
         );
         if (approved) {
           session.current?.approve(approvalRequest.approvalItem);
@@ -131,11 +150,18 @@ export default function Home() {
         }
       },
     );
+
+    return () => {
+      createdSession.close();
+      if (session.current === createdSession) {
+        session.current = null;
+      }
+    };
   }, []);
 
   async function connect() {
     if (isConnected) {
-      await session.current?.close();
+      session.current?.close();
       setIsConnected(false);
     } else {
       const token = await getToken();
@@ -161,14 +187,26 @@ export default function Home() {
   }
 
   return (
-    <App
-      isConnected={isConnected}
-      isMuted={isMuted}
-      toggleMute={toggleMute}
-      connect={connect}
-      history={history}
-      outputGuardrailResult={outputGuardrailResult}
-      events={events}
-    />
+    <div className="relative">
+      <App
+        isConnected={isConnected}
+        isMuted={isMuted}
+        toggleMute={toggleMute}
+        connect={connect}
+        history={history}
+        outputGuardrailResult={outputGuardrailResult}
+        events={events}
+        mcpTools={mcpTools}
+      />
+      <div className="fixed bottom-4 right-4 z-50">
+        <CameraCapture
+          disabled={!isConnected}
+          onCapture={(dataUrl) => {
+            if (!session.current) return;
+            session.current.addImage(dataUrl, { triggerResponse: false });
+          }}
+        />
+      </div>
+    </div>
   );
 }

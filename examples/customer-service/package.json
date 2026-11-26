@@ -4,10 +4,13 @@
   "dependencies": {
     "@openai/agents": "workspace:*",
     "@openai/agents-core": "workspace:*",
-    "zod": "3.25.40 - 3.25.67"
+    "zod": "^4.6.7"
   },
   "scripts": {
     "build-check": "tsc --noEmit",
-    "start": "tsx index.ts"
+    "start": "node index.ts"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
   }
 }

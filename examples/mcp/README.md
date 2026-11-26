@@ -18,3 +18,19 @@ pnpm -F mcp start:stdio
 ```bash
 pnpm -F mcp start:tool-filter
 ```
+
+`get-all-mcp-tools-example.ts` demonstrates how to use the `getAllMcpTools` function to fetch tools from multiple MCP servers:
+
+```bash
+pnpm -F mcp start:get-all-tools
+```
+
+`mcp-servers-example.ts` shows how to manage multiple servers with `MCPServers`:
+
+```bash
+pnpm -F mcp start:mcp-servers
+```
+
+## Runtime requirements
+
+Use Node.js 22.18 or later within the 22.x line, Node.js 24.x, or Node.js 26 or later. The following commands execute TypeScript directly with Node.js: `start:stdio`, `start:streamable-http`, `start:hosted-mcp-on-approval`, `start:hosted-mcp-human-in-the-loop`, `start:hosted-mcp-simple`, `start:tool-filter`, `start:sse`, `start:get-all-tools`.

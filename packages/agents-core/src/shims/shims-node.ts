@@ -1,29 +1,8 @@
-import * as process from 'node:process';
 import { Timeout, Timer } from './interface';
 
 export { EventEmitter, EventEmitterEvents } from './interface';
 export { EventEmitter as RuntimeEventEmitter } from 'node:events';
-
-declare global {
-  interface ImportMeta {
-    env?: Record<string, string | undefined>;
-  }
-}
-
-// Use function instead of exporting the value to prevent
-// circular dependency resolution issues caused by other exports in '@openai/agents-core/_shims'
-export function loadEnv(): Record<string, string | undefined> {
-  if (typeof process === 'undefined' || typeof process.env === 'undefined') {
-    if (
-      typeof import.meta === 'object' &&
-      typeof import.meta.env === 'object'
-    ) {
-      return import.meta.env as unknown as Record<string, string | undefined>;
-    }
-    return {};
-  }
-  return process.env;
-}
+export { isBrowserEnvironment, loadEnv } from './config-node';
 
 export { randomUUID } from 'node:crypto';
 export { Readable } from 'node:stream';
@@ -38,9 +17,10 @@ export function isTracingLoopRunningByDefault(): boolean {
   return true;
 }
 
-export function isBrowserEnvironment(): boolean {
-  return false;
+export function supportsProcessLifecycleEvents(): boolean {
+  return true;
 }
+
 export {
   NodeMCPServerStdio as MCPServerStdio,
   NodeMCPServerStreamableHttp as MCPServerStreamableHttp,

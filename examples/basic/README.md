@@ -1,7 +1,6 @@
 # Basic Examples
 
-This directory contains small scripts that demonstrate features of the Agents SDK.
-Run them with `pnpm` using the commands shown below.
+This directory contains small scripts that demonstrate features of the Agents SDK. Run them with `pnpm` using the commands shown below.
 
 - `hello-world.ts` – Basic agent that responds in haiku.
   ```bash
@@ -19,6 +18,10 @@ Run them with `pnpm` using the commands shown below.
   ```bash
   pnpm -F basic start:stream-items
   ```
+- `stream-ws.ts` – Responses WebSocket streaming with tools, HITL approval, and `previousResponseId`.
+  ```bash
+  pnpm -F basic start:stream-ws
+  ```
 - `dynamic-system-prompt.ts` – Instructions picked dynamically per run.
   ```bash
   pnpm -F basic start:dynamic-system-prompt
@@ -35,14 +38,25 @@ Run them with `pnpm` using the commands shown below.
   ```bash
   pnpm -F basic start:local-image
   ```
+- `image-tool-output.ts` – Return an image from a tool and let the agent describe it.
+  ```bash
+  pnpm -F basic start:image-tool-output
+  ```
+- `file-tool-output.ts` – Return a file from a tool and have the agent summarize it.
+  ```bash
+  pnpm -F basic start:file-tool-output
+  ```
 - `remote-image.ts` – Send an image URL to the agent.
   ```bash
   pnpm -F basic start:remote-image
   ```
-- `previous-response-id.ts` – Continue a conversation using
-  `previousResponseId`.
+- `previous-response-id.ts` – Continue a conversation using `previousResponseId`.
   ```bash
   pnpm -F basic start:previous-response-id
+  ```
+- `retry.ts` – Configure retries for transient model failures and log each retry decision.
+  ```bash
+  pnpm -F basic start:retry
   ```
 - `json-schema-output-type.ts` – Structured output with JSON Schema.
   ```bash
@@ -60,3 +74,7 @@ Run them with `pnpm` using the commands shown below.
   ```bash
   pnpm -F basic start
   ```
+
+## Runtime requirements
+
+Use Node.js 22.18 or later within the 22.x line, Node.js 24.x, or Node.js 26 or later. The following commands execute TypeScript directly with Node.js: `start`, `start:agent-lifecycle-example`, `start:chat`, `start:dynamic-system-prompt`, `start:hello-world`, `start:hello-world-gpt-5`, `start:lifecycle-example`, `start:local-image`, `start:image-tool-output`, `start:file-tool-output`, `start:previous-response-id`, `start:retry`, `start:remote-image`, `start:remote-pdf`, `start:stream-items`, `start:stream-ws`, `start:stream-text`, `start:json-schema-output-type`, `start:tool-use-behavior`, `start:tools`, `start:reasoning`, `start:local-file`, `start:conversations`.

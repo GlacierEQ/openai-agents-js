@@ -5,7 +5,7 @@ const agent = new RealtimeAgent({
 });
 
 const session = new RealtimeSession(agent, {
-  model: 'gpt-4o-realtime-preview-2025-06-03',
+  model: 'gpt-realtime-2.1',
 });
 
 await session.connect({ apiKey: '<client-api-key>' });

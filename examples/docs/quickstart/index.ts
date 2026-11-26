@@ -12,7 +12,7 @@ const mathTutorAgent = new Agent({
     'You provide help with math problems. Explain your reasoning at each step and include examples',
 });
 
-const triageAgent = new Agent({
+const triageAgent = Agent.create({
   name: 'Triage Agent',
   instructions:
     "You determine which agent to use based on the user's homework question",

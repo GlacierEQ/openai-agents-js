@@ -1,35 +1,46 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { Agent } from '../src/agent';
-import {
-  Model,
-  ModelProvider,
-  ModelRequest,
-  ModelResponse,
-} from '../src/model';
+import { Model, ModelProvider, ModelResponse } from '../src/model';
+import { ScriptedModel, assistantMessage, modelResponse } from '../src/testing';
 import { tool } from '../src/tool';
 import type { Computer } from '../src/computer';
 import type { Environment } from '../src/computer';
+import type { Shell, ShellAction, ShellResult } from '../src/shell';
+import type {
+  Editor,
+  ApplyPatchOperation,
+  ApplyPatchResult,
+  EditorInvocationContext,
+} from '../src/editor';
 import * as protocol from '../src/types/protocol';
 import { Usage } from '../src/usage';
 import { Span, Trace, TracingExporter } from '../src';
 
-export const TEST_MODEL_MESSAGE: protocol.AssistantMessageItem = {
-  id: '123',
-  status: 'completed' as const,
-  type: 'message' as const,
-  role: 'assistant' as const,
-  content: [
-    {
-      type: 'output_text' as const,
-      text: 'Hello World',
-      providerData: {
-        annotations: [],
-      },
-    },
-  ],
-};
+export const TEST_MODEL_MESSAGE: protocol.AssistantMessageItem =
+  assistantMessage('Hello World', { id: '123' });
 
 export function fakeModelMessage(text: string): protocol.AssistantMessageItem {
+  return assistantMessage(text, { id: TEST_MODEL_MESSAGE.id });
+}
+
+export function fakeModelRefusal(
+  refusal: string,
+): protocol.AssistantMessageItem {
+  return {
+    ...TEST_MODEL_MESSAGE,
+    content: [
+      {
+        type: 'refusal' as const,
+        refusal,
+      },
+    ],
+  };
+}
+
+export function fakeModelMessageWithRefusal(
+  text: string,
+  refusal: string,
+): protocol.AssistantMessageItem {
   return {
     ...TEST_MODEL_MESSAGE,
     content: [
@@ -39,6 +50,10 @@ export function fakeModelMessage(text: string): protocol.AssistantMessageItem {
         providerData: {
           annotations: [],
         },
+      },
+      {
+        type: 'refusal' as const,
+        refusal,
       },
     ],
   };
@@ -111,33 +126,77 @@ export class FakeComputer implements Computer {
   async wait(): Promise<void> {}
 }
 
-export class FakeModel implements Model {
-  constructor(private _responses: ModelResponse[] = []) {}
-
-  async getResponse(_request: ModelRequest): Promise<ModelResponse> {
-    const response = this._responses.shift();
-    if (!response) {
-      throw new Error('No response found');
-    }
-    return response;
-  }
-
-  /* eslint-disable require-yield */
-  async *getStreamedResponse(
-    _request: ModelRequest,
-  ): AsyncIterable<protocol.StreamEvent> {
-    throw new Error('Not implemented');
-  }
-}
-
-export class FakeModelProvider implements ModelProvider {
+export class ScriptedModelProvider implements ModelProvider {
   async getModel(_name: string): Promise<Model> {
-    return new FakeModel([TEST_MODEL_RESPONSE_BASIC]);
+    return new ScriptedModel([modelResponse(TEST_MODEL_RESPONSE_BASIC)]);
   }
 }
 
 export class FakeTracingExporter implements TracingExporter {
   export(_items: (Trace | Span<any>)[], _signal?: AbortSignal): Promise<void> {
     return Promise.resolve();
+  }
+}
+
+export class FakeShell implements Shell {
+  public readonly calls: ShellAction[] = [];
+  public result: ShellResult = {
+    output: [
+      {
+        stdout: 'shell result',
+        stderr: '',
+        outcome: { type: 'exit', exitCode: 0 },
+      },
+    ],
+  };
+  public error: Error | null = null;
+
+  async run(action: ShellAction): Promise<ShellResult> {
+    this.calls.push(action);
+    if (this.error) {
+      throw this.error;
+    }
+    return this.result;
+  }
+}
+
+export class FakeEditor implements Editor {
+  public readonly operations: ApplyPatchOperation[] = [];
+  public readonly contexts: (EditorInvocationContext | undefined)[] = [];
+  public result: ApplyPatchResult | void = { status: 'completed' };
+  public errors: Partial<Record<ApplyPatchOperation['type'], Error>> = {};
+
+  async createFile(
+    operation: Extract<ApplyPatchOperation, { type: 'create_file' }>,
+    context?: EditorInvocationContext,
+  ): Promise<ApplyPatchResult | void> {
+    return this.handle(operation, context);
+  }
+
+  async updateFile(
+    operation: Extract<ApplyPatchOperation, { type: 'update_file' }>,
+    context?: EditorInvocationContext,
+  ): Promise<ApplyPatchResult | void> {
+    return this.handle(operation, context);
+  }
+
+  async deleteFile(
+    operation: Extract<ApplyPatchOperation, { type: 'delete_file' }>,
+    context?: EditorInvocationContext,
+  ): Promise<ApplyPatchResult | void> {
+    return this.handle(operation, context);
+  }
+
+  private async handle(
+    operation: ApplyPatchOperation,
+    context?: EditorInvocationContext,
+  ): Promise<ApplyPatchResult | void> {
+    this.operations.push(operation);
+    this.contexts.push(context);
+    const error = this.errors[operation.type];
+    if (error) {
+      throw error;
+    }
+    return this.result;
   }
 }

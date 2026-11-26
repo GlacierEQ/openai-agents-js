@@ -3,10 +3,10 @@
 
 export const METADATA = {
   "name": "@openai/agents-extensions",
-  "version": "0.0.15",
+  "version": "0.22.0",
   "versions": {
-    "@openai/agents-extensions": "0.0.15",
-    "@openai/zod": "npm:zod@3.25.40 - 3.25.67"
+    "@openai/agents-extensions": "0.22.0",
+    "@openai/agents-core": "workspace:*"
   }
 };
 

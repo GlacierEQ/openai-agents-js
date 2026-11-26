@@ -1,9 +1,13 @@
-import type { ZodObject, infer as zInfer } from 'zod/v3';
 import { Agent, AgentOutputType } from '../agent';
 import { ToolInputParameters } from '../tool';
 import { Handoff } from '../handoff';
 import { ModelItem, StreamEvent } from './protocol';
 import { TextOutput } from './aliases';
+import type {
+  StandardSchemaOutput,
+  StandardSchemaWithJSON,
+} from '../utils/standardSchema';
+import type { ZodInfer, ZodObjectLike } from '../utils/zodCompat';
 
 /**
  * Item representing an output in a model response.
@@ -18,24 +22,30 @@ export type ResponseStreamEvent = StreamEvent;
 export type ResolveParsedToolParameters<
   TInputType extends ToolInputParameters,
 > =
-  TInputType extends ZodObject<any>
-    ? zInfer<TInputType>
-    : TInputType extends JsonObjectSchema<any>
-      ? unknown
-      : string;
+  TInputType extends StandardSchemaWithJSON<any, any>
+    ? StandardSchemaOutput<TInputType>
+    : TInputType extends ZodObjectLike
+      ? ZodInfer<TInputType>
+      : TInputType extends JsonObjectSchema<any>
+        ? unknown
+        : string;
 
 export type ResolvedAgentOutput<
   TOutput extends AgentOutputType<H>,
   H = unknown,
 > = TOutput extends TextOutput
   ? string
-  : TOutput extends ZodObject<any>
-    ? zInfer<TOutput>
-    : TOutput extends HandoffsOutput<infer H>
-      ? HandoffsOutput<H>
-      : TOutput extends Record<string, any>
-        ? unknown
-        : never;
+  : TOutput extends StandardSchemaWithJSON<any, any>
+    ? StandardSchemaOutput<TOutput>
+    : TOutput extends ZodObjectLike
+      ? ZodInfer<TOutput>
+      : TOutput extends HandoffsOutput<infer H>
+        ? HandoffsOutput<H>
+        : unknown extends TOutput
+          ? any
+          : TOutput extends Record<string, any>
+            ? unknown
+            : never;
 
 export type JsonSchemaDefinitionEntry = Record<string, any>;
 
@@ -46,6 +56,7 @@ export type JsonObjectSchemaStrict<
   properties: Properties;
   required: (keyof Properties)[];
   additionalProperties: false;
+  description?: string;
 };
 
 export type JsonObjectSchemaNonStrict<
@@ -55,6 +66,7 @@ export type JsonObjectSchemaNonStrict<
   properties: Properties;
   required: (keyof Properties)[];
   additionalProperties: true;
+  description?: string;
 };
 
 export type JsonObjectSchema<

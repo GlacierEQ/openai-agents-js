@@ -4,11 +4,20 @@ import {
   SystemMessageItem,
   HostedToolCallItem,
   FunctionCallItem,
+  ToolSearchCallItem,
+  ToolSearchOutputItem,
   ComputerUseCallItem,
+  ShellCallItem,
   FunctionCallResultItem,
   ComputerCallResultItem,
+  ShellCallResultItem,
+  ApplyPatchCallItem,
+  ApplyPatchCallResultItem,
   ReasoningItem,
+  CompactionItem,
   UnknownItem,
+  ProgramCallItem,
+  ProgramCallResultItem,
 } from './protocol';
 
 /**
@@ -28,12 +37,21 @@ export type AgentOutputItem =
   | UserMessageItem
   | AssistantMessageItem
   | SystemMessageItem
+  | ToolSearchCallItem
+  | ToolSearchOutputItem
   | HostedToolCallItem
+  | ProgramCallItem
+  | ProgramCallResultItem
   | FunctionCallItem
   | ComputerUseCallItem
+  | ShellCallItem
+  | ApplyPatchCallItem
   | FunctionCallResultItem
   | ComputerCallResultItem
+  | ShellCallResultItem
+  | ApplyPatchCallResultItem
   | ReasoningItem
+  | CompactionItem
   | UnknownItem;
 
 /**
@@ -43,10 +61,19 @@ export type AgentInputItem =
   | UserMessageItem
   | AssistantMessageItem
   | SystemMessageItem
+  | ToolSearchCallItem
+  | ToolSearchOutputItem
   | HostedToolCallItem
+  | ProgramCallItem
+  | ProgramCallResultItem
   | FunctionCallItem
   | ComputerUseCallItem
+  | ShellCallItem
+  | ApplyPatchCallItem
   | FunctionCallResultItem
   | ComputerCallResultItem
+  | ShellCallResultItem
+  | ApplyPatchCallResultItem
   | ReasoningItem
+  | CompactionItem
   | UnknownItem;

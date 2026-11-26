@@ -2,18 +2,6 @@ import debug from 'debug';
 import { logging } from './config';
 
 /**
- * By default we don't log LLM inputs/outputs, to prevent exposing sensitive data. Set this flag
- * to enable logging them.
- */
-const dontLogModelData = logging.dontLogModelData;
-
-/**
- * By default we don't log tool inputs/outputs, to prevent exposing sensitive data. Set this flag
- * to enable logging them.
- */
-const dontLogToolData = logging.dontLogToolData;
-
-/**
  * A logger instance with debug, error, warn, and dontLogModelData and dontLogToolData methods.
  */
 export type Logger = {
@@ -60,11 +48,149 @@ export function getLogger(namespace: string = 'openai-agents'): Logger {
   return {
     namespace,
     debug: debug(namespace),
-    error: console.error,
-    warn: console.warn,
-    dontLogModelData,
-    dontLogToolData,
+    error: (...args: any[]) => console.error(...args),
+    warn: (...args: any[]) => console.warn(...args),
+    get dontLogModelData() {
+      return logging.dontLogModelData;
+    },
+    get dontLogToolData() {
+      return logging.dontLogToolData;
+    },
   };
+}
+
+export function getSafeErrorType(error: unknown): string {
+  return typeof error;
+}
+
+type SensitiveLogMethod = 'debug' | 'error' | 'warn';
+
+function logSensitiveActionError(
+  targetLogger: Logger,
+  method: SensitiveLogMethod,
+  redact: boolean,
+  message: string,
+  error: unknown,
+  details: unknown[],
+): void {
+  if (redact) {
+    targetLogger[method](message, getSafeErrorType(error));
+    return;
+  }
+
+  targetLogger[method](message, error, ...details);
+}
+
+export function logToolActionError(
+  targetLogger: Logger,
+  message: string,
+  error: unknown,
+  ...details: unknown[]
+): void {
+  logSensitiveActionError(
+    targetLogger,
+    'error',
+    targetLogger.dontLogToolData,
+    message,
+    error,
+    details,
+  );
+}
+
+export function logModelActionError(
+  targetLogger: Logger,
+  message: string,
+  error: unknown,
+  ...details: unknown[]
+): void {
+  logSensitiveActionError(
+    targetLogger,
+    'error',
+    targetLogger.dontLogModelData,
+    message,
+    error,
+    details,
+  );
+}
+
+export function logToolActionWarning(
+  targetLogger: Logger,
+  message: string,
+  error: unknown,
+  ...details: unknown[]
+): void {
+  logSensitiveActionError(
+    targetLogger,
+    'warn',
+    targetLogger.dontLogToolData,
+    message,
+    error,
+    details,
+  );
+}
+
+export function logToolActionDebug(
+  targetLogger: Logger,
+  message: string,
+  error: unknown,
+  ...details: unknown[]
+): void {
+  logSensitiveActionError(
+    targetLogger,
+    'debug',
+    targetLogger.dontLogToolData,
+    message,
+    error,
+    details,
+  );
+}
+
+export function logModelAndToolActionError(
+  targetLogger: Logger,
+  message: string,
+  error: unknown,
+  ...details: unknown[]
+): void {
+  logSensitiveActionError(
+    targetLogger,
+    'error',
+    targetLogger.dontLogModelData || targetLogger.dontLogToolData,
+    message,
+    error,
+    details,
+  );
+}
+
+export function logModelAndToolActionWarning(
+  targetLogger: Logger,
+  message: string,
+  error: unknown,
+  ...details: unknown[]
+): void {
+  logSensitiveActionError(
+    targetLogger,
+    'warn',
+    targetLogger.dontLogModelData || targetLogger.dontLogToolData,
+    message,
+    error,
+    details,
+  );
+}
+
+export function logModelAndToolActionDebug(
+  targetLogger: Logger,
+  message: string,
+  error: unknown,
+  ...details: unknown[]
+): void {
+  logSensitiveActionError(
+    targetLogger,
+    'debug',
+    targetLogger.dontLogModelData || targetLogger.dontLogToolData,
+    message,
+    error,
+    details,
+  );
 }
 
 export const logger = getLogger('openai-agents:core');

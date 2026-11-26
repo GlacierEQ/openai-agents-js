@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isZodObject, isAgentToolInput } from '../../src/utils/typeGuards';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 describe('type guards', () => {
   it('isZodObject detects zod objects', () => {
@@ -8,7 +8,7 @@ describe('type guards', () => {
     expect(isZodObject({})).toBe(false);
   });
 
-  it('isAgentToolInput checks for string input property', () => {
+  it('isAgentToolInput checks for string input', () => {
     expect(isAgentToolInput({ input: 'x' })).toBe(true);
     expect(isAgentToolInput({ input: 42 })).toBe(false);
     expect(isAgentToolInput({ input: {} })).toBe(false);

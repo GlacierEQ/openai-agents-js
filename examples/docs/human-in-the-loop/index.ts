@@ -1,3 +1,5 @@
+// This local CLI trusts its saved state. Browser/mobile approval UIs should keep
+// snapshots on the server; see human-in-the-loop-server.ts in agent-patterns.
 import { z } from 'zod';
 import readline from 'node:readline/promises';
 import fs from 'node:fs/promises';
@@ -50,22 +52,22 @@ async function main() {
   );
   let hasInterruptions = result.interruptions?.length > 0;
   while (hasInterruptions) {
-    // storing
+    // Store the current run state
     await fs.writeFile(
       'result.json',
       JSON.stringify(result.state, null, 2),
       'utf-8',
     );
 
-    // from here on you could run things on a different thread/process
+    // At this point, another process could review the saved state
 
-    // reading later on
+    // Read the saved state later
     const storedState = await fs.readFile('result.json', 'utf-8');
     const state = await RunState.fromString(agent, storedState);
 
     for (const interruption of result.interruptions) {
       const confirmed = await confirm(
-        `Agent ${interruption.agent.name} would like to use the tool ${interruption.rawItem.name} with "${interruption.rawItem.arguments}". Do you approve?`,
+        `Agent ${interruption.agent.name} would like to use the tool ${interruption.name} with "${interruption.arguments}". Do you approve?`,
       );
 
       if (confirmed) {
@@ -75,7 +77,7 @@ async function main() {
       }
     }
 
-    // resume execution of the current state
+    // Resume execution from the restored state
     result = await run(agent, state);
     hasInterruptions = result.interruptions?.length > 0;
   }

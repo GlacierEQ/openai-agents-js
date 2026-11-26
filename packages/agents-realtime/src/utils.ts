@@ -1,6 +1,12 @@
-import { RealtimeItem, RealtimeMessageItem } from './items';
+import {
+  RealtimeItem,
+  RealtimeMcpCallApprovalRequestItem,
+  RealtimeMessageItem,
+} from './items';
 import type { InputAudioTranscriptionCompletedEvent } from './transportLayerEvents';
 import METADATA from './metadata';
+import { RunToolApprovalItem, UserError } from '@openai/agents-core';
+import { RealtimeAgent } from './realtimeAgent';
 
 /**
  * Converts a base64 string to an ArrayBuffer
@@ -23,7 +29,13 @@ export function base64ToArrayBuffer(base64: string) {
  * @returns {string}
  */
 export function arrayBufferToBase64(arrayBuffer: ArrayBuffer) {
-  const binaryString = String.fromCharCode(...new Uint8Array(arrayBuffer));
+  const bytes = new Uint8Array(arrayBuffer);
+  const chunkSize = 0x8000;
+  let binaryString = '';
+  // Bound the argument count so large audio buffers do not exceed engine limits.
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binaryString += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
   return btoa(binaryString);
 }
 
@@ -61,19 +73,21 @@ export function getLastTextFromAudioOutputMessage(
   const lastContentItem = item.content[item.content.length - 1];
 
   if (
+    lastContentItem === null ||
+    typeof lastContentItem !== 'object' ||
     !('type' in lastContentItem) ||
     typeof lastContentItem.type !== 'string'
   ) {
     return undefined;
   }
 
-  if (lastContentItem.type === 'text') {
+  if (lastContentItem.type === 'output_text') {
     return typeof lastContentItem.text === 'string'
       ? lastContentItem.text
       : undefined;
   }
 
-  if (lastContentItem.type === 'audio') {
+  if (lastContentItem.type === 'output_audio') {
     return typeof lastContentItem.transcript === 'string'
       ? lastContentItem.transcript
       : undefined;
@@ -87,6 +101,14 @@ export type RealtimeHistoryDiff = {
   additions: RealtimeItem[];
   updates: RealtimeItem[];
 };
+
+function hasAssistantOutputAudio(item: RealtimeItem): boolean {
+  return (
+    item.type === 'message' &&
+    item.role === 'assistant' &&
+    item.content.some((entry) => entry.type === 'output_audio')
+  );
+}
 
 /**
  * Compare two conversation histories to determine the removals, additions, and updates.
@@ -111,6 +133,14 @@ export function diffRealtimeHistory(
         JSON.stringify(oldItem) !== JSON.stringify(item),
     ),
   );
+  const unsupportedReplay = [...additions, ...updates].find(
+    hasAssistantOutputAudio,
+  );
+  if (unsupportedReplay) {
+    throw new UserError(
+      `Assistant output_audio history item ${unsupportedReplay.itemId} cannot be replayed through OpenAI Realtime. Convert its transcript to output_text content or remove the item before calling updateHistory().`,
+    );
+  }
   return {
     removals,
     additions,
@@ -145,7 +175,7 @@ export function removeAudioFromContent(
     return {
       ...item,
       content: item.content.map((entry) => {
-        if (entry.type === 'audio') {
+        if ((entry as any).type === 'output_audio') {
           return {
             ...entry,
             audio: null,
@@ -172,6 +202,51 @@ export function removeAudioFromContent(
   }
 
   return item;
+}
+
+// Realtime can resend truncated assistant items without transcripts after an
+// interrupt/retrieve cycle. This helper merges those updates with the latest
+// known transcript so UIs retain the portion of the message the user already
+// heard.
+function preserveAssistantAudioTranscripts(
+  existing: RealtimeMessageItem,
+  incoming: RealtimeMessageItem,
+): RealtimeMessageItem {
+  if (existing.role !== 'assistant' || incoming.role !== 'assistant') {
+    return incoming;
+  }
+
+  const mergedContent = incoming.content.map((entry, index) => {
+    if (entry.type !== 'output_audio') {
+      return entry;
+    }
+
+    const transcriptMissing =
+      typeof entry.transcript !== 'string' || entry.transcript.length === 0;
+    if (!transcriptMissing) {
+      return entry;
+    }
+
+    const previousEntry = existing.content[index];
+    if (
+      previousEntry &&
+      previousEntry.type === 'output_audio' &&
+      typeof previousEntry.transcript === 'string' &&
+      previousEntry.transcript.length > 0
+    ) {
+      return {
+        ...entry,
+        transcript: previousEntry.transcript,
+      };
+    }
+
+    return entry;
+  });
+
+  return {
+    ...incoming,
+    content: mergedContent,
+  };
 }
 
 /**
@@ -224,16 +299,27 @@ export function updateRealtimeHistory(
   );
 
   if (existingIndex !== -1) {
+    const existingItem = history[existingIndex];
+    const mergedEvent =
+      newEvent.type === 'message' && existingItem.type === 'message'
+        ? preserveAssistantAudioTranscripts(existingItem, newEvent)
+        : newEvent;
     // Update existing item
     return history.map((item, idx) => {
       if (idx === existingIndex) {
-        return newEvent;
+        return mergedEvent;
       }
       if (!shouldIncludeAudioData && item.type === 'message') {
         return removeAudioFromContent(item as any);
       }
       return item;
     });
+  } else if ((event as any).previousItemId === null) {
+    // The server reported no predecessor, so the item belongs at the front --
+    // this is how a `previous_item_id: 'root'` create comes back. An event that
+    // simply omits the field falls through to the append below: absent is not
+    // the same claim as first.
+    return [newEvent, ...history];
   } else if ((event as any).previousItemId) {
     // Insert after previousItemId if found, else at end
     const prevIndex = history.findIndex(
@@ -265,3 +351,51 @@ export const HEADERS = {
  * Browser websocket header
  */
 export const WEBSOCKET_META = `openai-agents-sdk.${METADATA.version}`;
+
+export function realtimeApprovalItemToApprovalItem(
+  agent: RealtimeAgent<any>,
+  item: RealtimeMcpCallApprovalRequestItem,
+): RunToolApprovalItem {
+  const { name, arguments: args, ...rest } = item;
+  return new RunToolApprovalItem(
+    {
+      type: 'hosted_tool_call',
+      name,
+      arguments: JSON.stringify(args),
+      status: 'in_progress',
+      providerData: {
+        ...rest,
+      },
+    },
+    agent,
+  );
+}
+
+export function approvalItemToRealtimeApprovalItem(
+  item: RunToolApprovalItem,
+): RealtimeMcpCallApprovalRequestItem {
+  if (
+    item.rawItem.type !== 'function_call' &&
+    item.rawItem.type !== 'hosted_tool_call'
+  ) {
+    throw new Error(
+      'Invalid approval item type for Realtime MCP approval request',
+    );
+  }
+
+  const { name, arguments: args, providerData } = item.rawItem;
+  const { itemId, serverLabel, ...rest } = providerData ?? {};
+  if (!itemId || !serverLabel) {
+    throw new Error('Invalid approval item for Realtime MCP approval request');
+  }
+
+  return {
+    type: 'mcp_approval_request',
+    itemId,
+    serverLabel,
+    ...rest,
+    name,
+    arguments: args ? JSON.parse(args) : {},
+    approved: null,
+  } as RealtimeMcpCallApprovalRequestItem;
+}

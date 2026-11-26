@@ -1,5 +1,12 @@
+import type OpenAI from 'openai';
 import { protocol, Usage } from '@openai/agents-core';
-import { RealtimeBaseItem, RealtimeItem } from './items';
+import {
+  RealtimeBaseItem,
+  RealtimeItem,
+  RealtimeMcpCallApprovalRequestItem,
+  RealtimeMcpCallItem,
+} from './items';
+import type { RealtimeMcpToolInfo } from './clientMessages';
 
 /**
  * Represents an error that occurred on the transport layer.
@@ -19,6 +26,8 @@ export type TransportToolCallEvent = {
   callId: string;
   arguments: string;
   previousItemId?: string;
+  /** The response that produced this tool call. */
+  responseId: string;
 };
 
 /**
@@ -34,14 +43,26 @@ export type TransportLayerAudio = {
  * Event representing the completion of user audio transcription.
  * Contains the finalized transcript string and the ID of the associated item.
  */
-export type InputAudioTranscriptionCompletedEvent = {
-  type: 'conversation.item.input_audio_transcription.completed';
-  item_id: string;
-  transcript: string;
-};
+export type InputAudioTranscriptionCompletedEvent = Pick<
+  OpenAI.Realtime.ConversationItemInputAudioTranscriptionCompletedEvent,
+  'type' | 'item_id' | 'transcript'
+> &
+  Partial<
+    Pick<
+      OpenAI.Realtime.ConversationItemInputAudioTranscriptionCompletedEvent,
+      'usage'
+    >
+  >;
 
 export type TransportLayerTranscriptDelta = {
   type: 'transcript_delta';
+  itemId: string;
+  delta: string;
+  responseId: string;
+};
+
+export type TransportLayerOutputTextDelta = {
+  type: 'output_text_delta';
   itemId: string;
   delta: string;
   responseId: string;
@@ -97,6 +118,11 @@ export type RealtimeTransportEventTypes = {
   audio_transcript_delta: [deltaEvent: TransportLayerTranscriptDelta];
 
   /**
+   * Triggered when there is a new text output delta available.
+   */
+  output_text_delta: [deltaEvent: TransportLayerOutputTextDelta];
+
+  /**
    * Triggered when the audio generation is done.
    */
   audio_done: [];
@@ -131,6 +157,22 @@ export type RealtimeTransportEventTypes = {
    * Triggered when the model is done generating a response for a turn.
    */
   turn_done: [event: TransportLayerResponseCompleted];
+
+  /**
+   * Triggered when an MCP tool call is completed.
+   */
+  mcp_tool_call_completed: [toolCall: RealtimeMcpCallItem];
+
+  /**
+   * Triggered when a remote MCP tool requires approval.
+   */
+  mcp_approval_request: [approvalRequest: RealtimeMcpCallApprovalRequestItem];
+  /**
+   * Triggered when a remote MCP server lists its tools (via mcp_list_tools).
+   */
+  mcp_tools_listed: [
+    event: { serverLabel: string; tools: RealtimeMcpToolInfo[] },
+  ];
 
   [key: string]: [...args: any[]];
 };

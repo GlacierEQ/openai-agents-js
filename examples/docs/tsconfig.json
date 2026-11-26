@@ -1,6 +1,8 @@
 {
   "extends": "../../tsconfig.examples.json",
   "compilerOptions": {
-    "noUnusedLocals": false
+    "moduleResolution": "bundler",
+    "noUnusedLocals": false,
+    "skipLibCheck": true
   }
 }

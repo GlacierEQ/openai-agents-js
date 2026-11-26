@@ -7,6 +7,7 @@ export {
   RealtimeSessionConnectOptions,
   RealtimeSessionOptions,
   RealtimeContextData,
+  RealtimeToolExecutionConfig,
 } from './realtimeSession';
 
 export { RealtimeSessionEventTypes } from './realtimeSessionEvents';
@@ -16,6 +17,7 @@ export {
   TransportLayerAudio,
   TransportLayerResponseCompleted,
   TransportLayerResponseStarted,
+  TransportLayerOutputTextDelta,
   TransportLayerTranscriptDelta,
   TransportError,
   TransportToolCallEvent,
@@ -25,6 +27,8 @@ export {
 export {
   RealtimeClientMessage,
   RealtimeAudioFormat,
+  RealtimeReasoningConfig,
+  RealtimeReasoningEffort,
   RealtimeSessionConfig,
 } from './clientMessages';
 
@@ -40,6 +44,8 @@ export {
   WebSocketState,
 } from './openaiRealtimeWebsocket';
 
+export { OpenAIRealtimeSIP } from './openaiRealtimeSip';
+
 export {
   OpenAIRealtimeModels,
   OpenAIRealtimeBase,
@@ -47,6 +53,7 @@ export {
   OpenAIRealtimeEventTypes,
   DEFAULT_OPENAI_REALTIME_MODEL,
   DEFAULT_OPENAI_REALTIME_SESSION_CONFIG,
+  RealtimeSessionPayload,
 } from './openaiRealtimeBase';
 
 export { RealtimeOutputGuardrail } from './guardrail';
@@ -56,6 +63,7 @@ export {
   RealtimeToolCallItem,
   RealtimeMessageItem,
   RealtimeBaseItem,
+  RealtimeMcpCallItem,
 } from './items';
 
 export {
@@ -77,6 +85,9 @@ export {
   FunctionTool,
   ModelBehaviorError,
   OutputGuardrailTripwireTriggered,
+  setSensitiveDataLoggingEnabled,
   tool,
   UserError,
 } from '@openai/agents-core';
+
+export { backgroundResult, isBackgroundResult } from './tool';

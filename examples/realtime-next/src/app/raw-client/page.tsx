@@ -2,7 +2,7 @@
 
 import { TransportEvent, OpenAIRealtimeWebRTC } from '@openai/agents/realtime';
 import { useEffect, useRef, useState } from 'react';
-import { getToken } from '../server/token';
+import { getToken } from '../server/token.action';
 import { App } from '@/components/App';
 
 export default function Home() {
@@ -13,29 +13,43 @@ export default function Home() {
   const [events, setEvents] = useState<TransportEvent[]>([]);
 
   useEffect(() => {
-    connection.current = new OpenAIRealtimeWebRTC({
+    const createdConnection = new OpenAIRealtimeWebRTC({
       useInsecureApiKey: true,
     });
-    connection.current.on('*', (event) => {
+    connection.current = createdConnection;
+    createdConnection.on('*', (event) => {
       setEvents((events) => [...events, event]);
     });
+
+    return () => {
+      createdConnection.close();
+      if (connection.current === createdConnection) {
+        connection.current = null;
+      }
+    };
   }, []);
 
   async function connect() {
     if (isConnected) {
-      await connection.current?.close();
+      connection.current?.close();
       setIsConnected(false);
     } else {
       const token = await getToken();
       await connection.current?.connect({
         apiKey: token,
-        model: 'gpt-4o-mini-realtime-preview',
+        model: 'gpt-realtime-2.1',
         initialSessionConfig: {
           instructions: 'Speak like a pirate',
-          voice: 'ash',
-          modalities: ['text', 'audio'],
-          inputAudioFormat: 'pcm16',
-          outputAudioFormat: 'pcm16',
+          voice: 'marin',
+          outputModalities: ['audio'],
+          audio: {
+            input: {
+              format: 'pcm16',
+            },
+            output: {
+              format: 'pcm16',
+            },
+          },
         },
       });
       setIsConnected(true);

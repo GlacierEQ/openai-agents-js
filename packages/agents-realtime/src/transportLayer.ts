@@ -1,10 +1,11 @@
 import { EventEmitter } from '@openai/agents-core/_shims';
 import {
   RealtimeClientMessage,
+  RealtimeAudioFormat,
   RealtimeSessionConfig,
   RealtimeUserInput,
 } from './clientMessages';
-import { RealtimeItem } from './items';
+import { RealtimeItem, RealtimeMcpCallApprovalRequestItem } from './items';
 import {
   RealtimeTransportEventTypes,
   TransportToolCallEvent,
@@ -36,6 +37,11 @@ export type RealtimeTransportLayerConnectOptions = {
   url?: string;
 
   /**
+   * The call ID to attach to instead of starting a new session.
+   */
+  callId?: string;
+
+  /**
    * The initial session config to use for the session.
    */
   initialSessionConfig?: Partial<RealtimeSessionConfig>;
@@ -45,9 +51,17 @@ export type RealtimeTransportLayerConnectOptions = {
  * The transport layer is the layer that handles the connection to the model
  * and the communication with the model.
  */
-export interface RealtimeTransportLayer
-  extends EventEmitter<RealtimeTransportEventTypes> {
+export interface RealtimeTransportLayer extends EventEmitter<RealtimeTransportEventTypes> {
   status: 'connected' | 'disconnected' | 'connecting' | 'disconnecting';
+
+  /**
+   * The default format for both input and output audio. RealtimeSession calls this
+   * when constructed, before applying caller configuration. Transports that omit
+   * this hook retain the session's PCM 24 kHz defaults. Explicit caller formats
+   * take precedence over this default; partial audio settings retain it for
+   * directions without an explicit format.
+   */
+  getDefaultAudioFormat?(): RealtimeAudioFormat;
 
   /**
    * Establishes the connection to the model and keeps the connection alive
@@ -68,14 +82,33 @@ export interface RealtimeTransportLayer
   sendEvent(event: RealtimeClientMessage): void;
 
   /**
+   * Requests a new response for the current conversation turn. Implementations may defer the
+   * underlying `response.create` until the server has fully finished the prior response.
+   *
+   * @param response - Optional one-off response override payload.
+   */
+  requestResponse?(response?: Record<string, any>): void;
+
+  /**
    * Sends a text message to the model
    * @param message - The message to send
    * @param otherEventData - Additional event data, will be merged into the event
+   * @param options - Additional options
+   * @param options.triggerResponse - Whether to trigger a response from the model
    */
   sendMessage(
     message: RealtimeUserInput,
     otherEventData: Record<string, any>,
+    options?: { triggerResponse?: boolean },
   ): void;
+
+  /**
+   * Sends an image to the model
+   * @param image - The image to send
+   * @param options - Additional options
+   * @param options.triggerResponse - Whether to trigger a response from the model
+   */
+  addImage(image: string, options?: { triggerResponse?: boolean }): void;
 
   /**
    * Sends a raw audio buffer to the model
@@ -120,7 +153,20 @@ export interface RealtimeTransportLayer
 
   /**
    * Resets the conversation history / context to a specific state
-   * @param history - The history to reset to
+   * @param oldHistory - The history that is currently stored on the session.
+   * @param newHistory - The history you want the session to use going forward.
    */
   resetHistory(oldHistory: RealtimeItem[], newHistory: RealtimeItem[]): void;
+
+  /**
+   * Sends a response for an MCP tool call
+   * @param approvalRequest - The approval request to respond to
+   * @param approved - Whether the tool call was approved or rejected
+   * @param reason - Optional rejection text for the provider/model.
+   */
+  sendMcpResponse(
+    approvalRequest: RealtimeMcpCallApprovalRequestItem,
+    approved: boolean,
+    reason?: string,
+  ): void;
 }

@@ -1,4 +1,4 @@
-import { Agent, run, JsonSchemaDefinition } from '@openai/agents';
+import { Agent, run, type JsonSchemaDefinition } from '@openai/agents';
 
 const WeatherSchema: JsonSchemaDefinition = {
   type: 'json_schema',
@@ -24,4 +24,7 @@ async function main() {
   // { city: 'London', forecast: '...'}
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,21 +1,24 @@
-# AI SDK Example
+# AI SDK Examples
 
-This example shows how to run the Agents SDK with a model provided by the [AI SDK](https://www.npmjs.com/package/@ai-sdk/openai).
+These examples show how to wrap models from the [AI SDK](https://www.npmjs.com/package/@ai-sdk/openai) (and compatible providers) with the `aisdk()` helper from `@openai/agents-extensions/ai-sdk`, then run them inside the Agents runtime.
 
-The [ai-sdk-model.ts](./ai-sdk-model.ts) script:
+## Available scripts
 
-- Wraps the AI SDK `openai` provider with `aisdk` from `@openai/agents-extensions`.
-- Creates a simple `get_weather` tool that returns a mock weather string.
-- Defines a data agent that uses this model and tool.
-- Runs a parent agent that hands off to the data agent to answer a weather question.
+| Script | Command | Provider | Description |
+| --- | --- | --- | --- |
+| [index.ts](./index.ts) | `pnpm -F ai-sdk start` | OpenRouter (`OPENROUTER_API_KEY`) | Runs a parent agent that hands off a weather question to a child agent equipped with a `get_weather` tool. |
+| [gpt-5.ts](./gpt-5.ts) | `pnpm -F ai-sdk start:gpt-5` | OpenAI (`OPENAI_API_KEY`) | Shows a single agent that must call the `get_weather` tool using `gpt-5.4` with custom provider options. |
+| [retry.ts](./retry.ts) | `pnpm -F ai-sdk start:retry` | OpenAI (`OPENAI_API_KEY`) | Configures opt-in model retries for an AI SDK-backed agent and logs retry decisions when transient failures occur. |
+| [stream.ts](./stream.ts) | `pnpm -F ai-sdk start:stream` | OpenAI (`OPENAI_API_KEY`) | Demonstrates streaming text output from an AI SDK model wrapped with `aisdk()`. |
+| [image-tool-output.ts](./image-tool-output.ts) | `pnpm -F ai-sdk start:image-tool-output` | OpenAI (`OPENAI_API_KEY`) | Returns a `ToolOutputImage` from a tool call and asks `gpt-5.6-luna` to describe the image. |
 
-## Running the script
+## Prerequisites
 
-From the repository root, execute:
+- Run `pnpm install` at the repo root.
+- Export the relevant API key(s) shown in the table above before running a script.
 
-```bash
-pnpm -F ai-sdk start:sdk-model
-```
+Once the environment variable is set, run the corresponding command from the repository root. Each script prints the final output produced by the Agents runner.
 
-The script prints the final output produced by the runner.
+## Runtime requirements
 
+Use Node.js 22.18 or later within the 22.x line, Node.js 24.x, or Node.js 26 or later. The following commands execute TypeScript directly with Node.js: `start:gpt-5`, `start:retry`, `start:stream`, `start:image-tool-output`.

@@ -1,30 +1,9 @@
-import * as process from 'node:process';
 import { AsyncLocalStorage as BuiltinAsyncLocalStorage } from 'node:async_hooks';
 export { EventEmitter as RuntimeEventEmitter } from 'node:events';
 
 import { Timeout, Timer } from './interface';
 export { EventEmitter, EventEmitterEvents } from './interface';
-
-declare global {
-  interface ImportMeta {
-    env?: Record<string, string | undefined>;
-  }
-}
-
-// Use function instead of exporting the value to prevent
-// circular dependency resolution issues caused by other exports in '@openai/agents-core/_shims'
-export function loadEnv(): Record<string, string | undefined> {
-  if (typeof process === 'undefined' || typeof process.env === 'undefined') {
-    if (
-      typeof import.meta === 'object' &&
-      typeof import.meta.env === 'object'
-    ) {
-      return import.meta.env as unknown as Record<string, string | undefined>;
-    }
-    return {};
-  }
-  return process.env;
-}
+export { isBrowserEnvironment, loadEnv } from './config-workerd';
 
 export { randomUUID } from 'node:crypto';
 export { Readable } from 'node:stream';
@@ -41,24 +20,24 @@ export class AsyncLocalStorage<T> extends BuiltinAsyncLocalStorage<T> {
   }
 }
 
-export function isBrowserEnvironment(): boolean {
-  return false;
-}
-
 export function isTracingLoopRunningByDefault(): boolean {
   // Cloudflare workers does not support triggering things like setTimeout outside of the
   // request context. So we don't run the trace export loop by default.
   return false;
 }
 
+export function supportsProcessLifecycleEvents(): boolean {
+  return false;
+}
+
 /**
- * Right now Cloudflare Workers does not support MCP
+ * Use the Node versions of MCP helpers
  */
 export {
-  MCPServerStdio,
-  MCPServerStreamableHttp,
-  MCPServerSSE,
-} from './mcp-server/browser';
+  NodeMCPServerStdio as MCPServerStdio,
+  NodeMCPServerStreamableHttp as MCPServerStreamableHttp,
+  NodeMCPServerSSE as MCPServerSSE,
+} from './mcp-server/node';
 
 export { clearTimeout, setTimeout } from 'node:timers';
 

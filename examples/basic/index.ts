@@ -14,6 +14,9 @@ const dataAgentTwo = new Agent({
   name: 'Data agent',
   instructions: 'You are a data agent',
   handoffDescription: 'You know everything about the weather',
+  modelSettings: {
+    toolChoice: 'required',
+  },
   tools: [getWeatherTool],
 });
 
@@ -36,4 +39,7 @@ async function main() {
   console.log(result.finalOutput);
 }
 
-main();
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

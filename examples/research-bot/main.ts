@@ -1,4 +1,4 @@
-import { ResearchManager } from './manager';
+import { ResearchManager } from './manager.ts';
 
 async function main() {
   const readline = await import('node:readline');
@@ -13,6 +13,7 @@ async function main() {
   });
 }
 
-if (require.main === module) {
-  main();
-}
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
